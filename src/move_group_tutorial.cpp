@@ -56,7 +56,7 @@ int main(int argc, char** argv){
     Eigen::Isometry3d text_pose=Eigen::Isometry3d::Identity();
     text_pose.translation().z()=1.0;
 
-    visual_tools.publishText(text_pose,"MoveGroupInterface showcase",rvt::WHITE,rvt::XLARGE);
+    visual_tools.publishText(text_pose,"MoveGroupInterface showcase",rvt::WHITE,rvt::LARGE);
 
     visual_tools.trigger(); //send commands to RViz
 
@@ -101,7 +101,7 @@ int main(int argc, char** argv){
 
     // to move the robot
 
-    move_group.move();  //this is not being used as it requires a controller or a real robot. 
+    // move_group.move();  //this is not being used as it requires a controller or a real robot. 
 
     //===============================================//
     //Planning to a joint space goal 
@@ -140,9 +140,130 @@ int main(int argc, char** argv){
     visual_tools.trigger();
     visual_tools.prompt("Press 'next' in the Rviz window to continue the demo");
 
-    move_group.move();
+    // move_group.execute(my_plan);
     //===============================================//
 
+
+    // Planning on Cartesian Path 
+
+    // We will be giving a set of waypoints as compared to the above joint space usage
+    // By defining a set of waypoints, we are defining the path that we want the end effector to move through
+
+    std::vector<geometry_msgs::msg::Pose> waypoints;
+
+    waypoints.push_back(target_pose1); //starting point
+
+    geometry_msgs::msg::Pose target_pose3 = target_pose1;
+    target_pose3.position.z -= 0.3;
+    target_pose3.position.y += 0.2;
+    waypoints.push_back(target_pose3); //down   
+
+    target_pose3.position.y -= 0.4;
+    waypoints.push_back(target_pose3); //left
+
+    target_pose3.position.x -= 0.2;
+    target_pose3.position.y += 0.2;
+    target_pose3.position.z += 0.2;
+    waypoints.push_back(target_pose3); //up and back
+
+    // Resolution of the waypoints make the trajectory the robot takes more precise 
+
+    const double eef_step_size=0.01; //1cm
+    moveit_msgs::msg::RobotTrajectory trajectory;
+    double fraction = move_group.computeCartesianPath(waypoints, eef_step_size,0.0, trajectory);
+
+    RCLCPP_INFO(LOGGER,"Visualizing plan 3 (cartesian path) (%.2f%% acheived)",fraction*100.0);
+
+    visual_tools.deleteAllMarkers(); // Clearing old markers
+    visual_tools.publishText(text_pose,"Cartesian Path",rvt::WHITE,rvt::XLARGE);
+    visual_tools.publishPath(waypoints,rvt::LIME_GREEN,rvt::SMALL);
+    for (std::size_t i=0;i<waypoints.size();i++){
+        visual_tools.publishAxisLabeled(waypoints[i],"pt"+std::to_string(i),rvt::SMALL);
+    }
+    visual_tools.trigger();
+    visual_tools.prompt("Press 'next' in the Rviz window to continue the demo");
+
+    
+
+    //Cartesian motion should be slow, when approaching the object.
+
+    move_group.setMaxVelocityScalingFactor(0.1);
+    move_group.setMaxAccelerationScalingFactor(0.1);
+    // move_group.execute(trajectory);
+
+    // ===============================================//
+
+    
+    // Adding Objects and planning around them
+
+    move_group.setStartState (*move_group.getCurrentState());
+ 
+
+    geometry_msgs::msg::Pose another_pose;
+    another_pose.orientation.w=0.0;
+    another_pose.orientation.x=-1.0;
+    another_pose.position.x=0.7;
+    another_pose.position.y=0.0;
+    another_pose.position.z=0.59;
+
+    move_group.setPoseTarget(another_pose);
+
+    success=(move_group.plan(my_plan)==moveit::core::MoveItErrorCode::SUCCESS);
+    RCLCPP_INFO(LOGGER,"Visualizing plan 4 (pose goal) %s",success?"":"FAILED");
+
+    visual_tools.deleteAllMarkers();
+    visual_tools.publishText(text_pose,"Clear Goal",rvt::WHITE, rvt::XLARGE);
+    visual_tools.publishTrajectoryLine(my_plan.trajectory_,joint_model_group);
+    visual_tools.publishAxisLabeled(another_pose,"goal");
+    visual_tools.trigger();
+
+    visual_tools.prompt("Press 'next' in the Rviz window to add an object and plan around it");
+
+    // Defining a collision object 
+
+    moveit_msgs::msg::CollisionObject collision_object;
+    collision_object.header.frame_id=move_group.getPlanningFrame();
+    collision_object.id="box1";
+
+    shape_msgs::msg::SolidPrimitive primitive;
+    primitive.type=shape_msgs::msg::SolidPrimitive::BOX;
+    primitive.dimensions.resize(3);
+    primitive.dimensions[primitive.BOX_X]=0.1;
+    primitive.dimensions[primitive.BOX_Y]=1.5;
+    primitive.dimensions[primitive.BOX_Z]=0.5;
+
+
+    geometry_msgs::msg::Pose box_pose;
+    box_pose.orientation.w=1.0;
+    box_pose.position.x=0.5;
+    box_pose.position.y=0.0;
+    box_pose.position.z=0.25;
+
+    collision_object.primitives.push_back(primitive);
+    collision_object.primitive_poses.push_back(box_pose);
+    collision_object.operation=moveit_msgs::msg::CollisionObject::ADD;
+    std::vector<moveit_msgs::msg::CollisionObject> collision_objects;
+    collision_objects.push_back(collision_object);
+
+    RCLCPP_INFO(LOGGER,"Add an object into the world");
+    planning_scene_interface.addCollisionObjects(collision_objects);
+    
+
+
+    visual_tools.publishText(text_pose,"Object added",rvt::WHITE,rvt::XLARGE);
+    visual_tools.trigger();
+    visual_tools.prompt("Press 'next' in the Rviz window to plan to the goal with the obstacle");
+
+    success=(move_group.plan(my_plan)==moveit::core::MoveItErrorCode::SUCCESS);
+    RCLCPP_INFO(LOGGER,"Visualizing plan 5 (pose goal with obstacle) %s",success?"":"FAILED");
+    visual_tools.deleteAllMarkers();
+    visual_tools.publishText(text_pose,"Goal with Obstacle",rvt::WHITE,rvt::XLARGE);
+    visual_tools.publishTrajectoryLine(my_plan.trajectory_,joint_model_group);
+    visual_tools.publishAxisLabeled(another_pose,"goal");
+    visual_tools.trigger();
+    visual_tools.prompt("Press 'next' in the Rviz window to continue the demo");
+
+    move_group.execute(my_plan);
 
 
 }

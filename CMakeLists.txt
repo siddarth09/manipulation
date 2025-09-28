@@ -30,10 +30,35 @@ ament_target_dependencies(move_group_tutorial
   Eigen3
 )
 
+add_executable(robot_state_tutorial src/robots_state.cpp)
+
+ament_target_dependencies(robot_state_tutorial
+  rclcpp
+  moveit_core
+  Eigen3
+  moveit_ros_planning 
+)
+
+
+add_executable(planning_scene_tutorial src/planning_scene_tutorial.cpp)
+
+ament_target_dependencies(planning_scene_tutorial
+  rclcpp
+  moveit_core
+  moveit_ros_planning
+  moveit_ros_planning_interface
+  moveit_visual_tools
+  Eigen3
+)
+
+
 # -------------------------------
 # Installation
 # -------------------------------
-install(TARGETS move_group_tutorial
+install(TARGETS 
+  move_group_tutorial
+  robot_state_tutorial
+  planning_scene_tutorial
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}/
